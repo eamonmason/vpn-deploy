@@ -208,8 +208,8 @@ PersistentKeepalive = 25
 ### Getting Your API Key
 
 The API Gateway and Lambda live in the `VPNLambdaDeployStack`, deployed by
-the pipeline's `cd-lambda` stage (see `lib/vpn-pipeline-lambda-stage.ts`)
-into `eu-west-1`. The API key is stored as an SSM `SecureString`
+the `cd-lambda` stage (see `lib/vpn-pipeline-lambda-stage.ts` and
+`bin/deploy-cdk.ts`) into `eu-west-1`. The API key is stored as an SSM `SecureString`
 parameter, not in Secrets Manager.
 
 **Option 1: AWS Console**
@@ -230,9 +230,8 @@ aws ssm get-parameter --region eu-west-1 \
 **Option 3: CloudFormation Outputs**
 
 The API endpoint and the API key's parameter name are available as
-outputs of the `VPNLambdaDeployStack`, not the top-level `VPNPipelineStack`
-(the pipeline stack itself has no outputs). Because it's deployed as a CDK
-Pipelines stage, first find its full stack name, then query its outputs:
+outputs of the `VPNLambdaDeployStack`. It is deployed as a CDK stage, so its
+full stack name is `cd-lambda-VPNLambdaDeployStack`; look it up, then query its outputs:
 
 ```bash
 STACK_NAME=$(aws cloudformation describe-stacks --region eu-west-1 \
@@ -341,21 +340,46 @@ Provides HTTP API endpoint for starting VPN instances:
 - CloudWatch (read-only, for idle-traffic metrics)
 - EventBridge (for the scheduled auto-stop check)
 
-### Deploying with GitHub Actions (replaces the CodePipeline)
+### Deploying with GitHub Actions
 
-`.github/workflows/deploy.yml` deploys the same stacks the pipeline did
-(`cd-vpn-<region>-VPNVMDeployStack` x7 and `cd-lambda-VPNLambdaDeployStack`),
-using `bin/deploy-cdk.ts`. It authenticates to AWS with GitHub OIDC; the role
-is `iam/github-oidc-role.yaml`:
+`.github/workflows/deploy.yml` deploys the stacks (`cd-vpn-<region>-VPNVMDeployStack`
+x7 and `cd-lambda-VPNLambdaDeployStack`) using `bin/deploy-cdk.ts`. It replaced an
+AWS CodePipeline.
+
+| Trigger | What happens |
+|---|---|
+| Push to `main` (not docs-only) | Deploy, after approval |
+| Daily 06:17 UTC | Deploys only if `vpn-image` has published an AMI the stacks aren't using yet (`scripts/ami-drift.sh`), after approval |
+| Manual, `action=diff` | Shows the CloudFormation diff; no approval, changes nothing |
+| Manual, `action=deploy` | Deploy, after approval |
+
+**Approval.** Every real deploy pauses once on the `production` GitHub Environment,
+then rolls out to all regions. You get an email; approve or reject on the run page.
+A run waiting for approval blocks later runs (one queues behind it).
+
+After each regional deploy the workflow checks the stack really is on the published
+AMI and fails if not.
+
+**One-time setup**
 
 ```bash
+# 1. AWS role (GitHub OIDC). Re-run this whenever iam/github-oidc-role.yaml changes.
 aws cloudformation deploy --stack-name vpn-deploy-github-oidc \
   --template-file iam/github-oidc-role.yaml --capabilities CAPABILITY_NAMED_IAM \
   --region eu-west-1
+# Set the stack's RoleArn output as the AWS_ROLE_ARN repository variable.
+
+# 2. The approval environment: you are the reviewer, only main may deploy.
+#    Leave "prevent self-review" off, or you could not approve your own pushes.
+gh api -X PUT repos/eamonmason/vpn-deploy/environments/production --input - <<'JSON'
+{"reviewers":[{"type":"User","id":9321881}],
+ "deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}
+JSON
+gh api -X POST repos/eamonmason/vpn-deploy/environments/production/deployment-branch-policies -f name=main
 ```
 
-Set the stack's `RoleArn` output as the `AWS_ROLE_ARN` repository variable.
-Run the workflow manually with `action=diff` first.
+`scripts/delete-pipeline-stacks.sh` removes the old CodePipeline stacks (dry run by
+default; `APPLY=1` deletes).
 
 ### Deployment
 
@@ -465,10 +489,12 @@ AWS_PROFILE=personal npm run cdk deploy -- --all
 **Deploy specific stack:**
 
 ```bash
-AWS_PROFILE=personal npm run cdk deploy VPNPipelineStack
+AWS_PROFILE=personal npm run cdk deploy 'cd-vpn-eu-west-1/*'
 ```
 
-**Note:** The deployment uses a CDK Pipeline for continuous deployment. Changes pushed to the repository will automatically trigger deployments through AWS CodePipeline.
+**Note:** Deployments normally run from GitHub Actions (see
+[Deploying with GitHub Actions](#deploying-with-github-actions)); deploy by hand only
+for debugging.
 
 #### Post-Deployment
 
@@ -484,10 +510,9 @@ After successful deployment, note the following outputs:
 ```
 vpn-deploy/
 ├── bin/                              # CDK app entry points
-│   └── pipeline-cdk.ts               # Pipeline CDK app
+│   └── deploy-cdk.ts                 # CDK app (used by the deploy workflow)
 ├── lib/                              # CDK stack definitions
 │   ├── vpn-lambda-deploy-stack.ts    # Lambda functions stack
-│   ├── vpn-pipeline-stack.ts         # CI/CD pipeline stack
 │   └── ...
 ├── src/
 │   ├── vpn_toggle/                   # Python VPN toggle Lambda

@@ -61,6 +61,13 @@ Resources:
                   - !Sub arn:aws:ssm:eu-west-1:${AWS::AccountId}:parameter/vpn-wireguard/RECORD_NAME
                   - !Sub arn:aws:ssm:eu-west-1:${AWS::AccountId}:parameter/vpn-wireguard/ZONE_NAME
                   - !Sub arn:aws:ssm:*:${AWS::AccountId}:parameter/cdk-bootstrap/${CdkQualifier}/version
+                  # The AMI vpn-image publishes; compared with what each stack runs.
+                  - !Sub arn:aws:ssm:*:${AWS::AccountId}:parameter/vpn-wireguard/WIREGUARD_IMAGE
+              # Which AMI each regional stack was last deployed with (scripts/ami-drift.sh).
+              - Sid: ReadDeployedAmi
+                Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Sub arn:aws:cloudformation:*:${AWS::AccountId}:stack/cd-vpn-*-VPNVMDeployStack/*
 
 Outputs:
   RoleArn:
