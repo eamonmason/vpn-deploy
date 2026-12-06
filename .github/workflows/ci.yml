@@ -55,3 +55,18 @@ jobs:
             --with boto3 --with pydantic --with urllib3 --with pytest \
             --with 'moto[ec2,autoscaling,cloudwatch,sns,sqs,route53]' \
             pytest tests/ -v
+
+  scripts:
+    name: Lint & test (shell scripts, workflows)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: shellcheck
+        run: shellcheck -x scripts/*.sh test/*.sh
+
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+
+      - name: Script tests (stand-in aws, no credentials)
+        run: bash test/scripts.test.sh

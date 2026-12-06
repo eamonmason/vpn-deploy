@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // CDK app used by .github/workflows/deploy.yml.
 //
-// Builds the same stages the CodePipeline used to deploy (lib/vpn-pipeline-stack.ts),
-// without the pipeline itself. Stack names are therefore identical
+// Builds the stages the old CodePipeline used to deploy (the pipeline itself is gone).
+// Stack names are therefore identical
 // (cd-vpn-<region>-VPNVMDeployStack, cd-lambda-VPNLambdaDeployStack), so
 // `cdk deploy` updates the existing CloudFormation stacks in place.
 // Do not rename the stage ids or the stacks inside them.

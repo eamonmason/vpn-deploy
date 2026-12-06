@@ -51,7 +51,7 @@ A comprehensive Python script that:
 
 2. **Deploy Updated Infrastructure**:
    ```bash
-   cdk deploy --all --app "npx ts-node bin/pipeline-cdk.ts"
+   cdk deploy --all  # the pipeline app was removed; cdk.json now points at bin/deploy-cdk.ts
    ```
 
 3. **Clean Up** (after verification):

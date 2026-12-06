@@ -1,8 +1,17 @@
 name: Deploy
 
-# Replaces the CodePipeline. Manual only for now: run it with action=diff first,
-# and only enable the automatic triggers once a diff shows no replacements.
+# Deploys the VPN stacks (replaces the CodePipeline).
+#  - push to main: code changes
+#  - daily schedule: only when vpn-image has published an AMI the stacks are not using yet
+#  - manual: action=diff (no approval, changes nothing) or action=deploy
+# Every real deploy waits for ONE approval on the `production` environment, however
+# many regions it covers.
 on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  schedule:
+    - cron: '17 6 * * *'
   workflow_dispatch:
     inputs:
       action:
@@ -16,17 +25,64 @@ permissions:
   id-token: write
   contents: read
 
-# One deploy at a time; never cancel one half way through a CloudFormation update.
+# One run at a time and never cancel one half way through a CloudFormation update.
+# A run waiting for approval holds the slot; at most one newer run queues behind it
+# (reject or approve the waiting run to release it).
 concurrency:
   group: vpn-deploy
   cancel-in-progress: false
 
 env:
   ACTION: ${{ inputs.action || 'deploy' }}
+  REGIONS: eu-west-1 us-east-1 eu-west-2 eu-north-1 ap-southeast-2 ca-central-1 eu-west-3
 
 jobs:
+  detect:
+    name: Decide whether to deploy
+    runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.decide.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: eu-west-1
+      - name: Compare deployed AMIs with published AMIs
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != schedule ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            echo "Triggered by $EVENT: deploying." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # shellcheck disable=SC2086  # REGIONS is a space-separated list
+          drift=$(bash scripts/ami-drift.sh $REGIONS)
+          if [ -z "$drift" ]; then
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "Every region already uses the published AMI. Nothing to deploy." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            { echo "New AMI published, approval needed to roll it out:"; echo; echo '```'; echo "$drift"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # The single approval. Runs no AWS access of its own; the jobs below `need` it,
+  # so one click releases all regions. Skipped for diffs.
+  approve:
+    name: Approve deploy
+    needs: detect
+    if: ${{ needs.detect.outputs.deploy == 'true' && inputs.action != 'diff' }}
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - run: echo "Approved - deploying all regions."
+
   vm:
     name: VM stack (${{ matrix.region }})
+    needs: [detect, approve]
+    if: ${{ !cancelled() && needs.detect.outputs.deploy == 'true' && (needs.approve.result == 'success' || needs.approve.result == 'skipped') }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -49,15 +105,20 @@ jobs:
           VPN_SKIP_LAMBDA: '1'
         run: |
           args=()
-          [ "$ACTION" = deploy ] && args+=(--require-approval never --progress events)
+          # --force: a new AMI changes only an SSM value, not the template, and
+          # cdk would otherwise skip the stack as "no changes".
+          [ "$ACTION" = deploy ] && args+=(--force --require-approval never --progress events)
           npx cdk "$ACTION" --app "npx ts-node --prefer-ts-exts bin/deploy-cdk.ts" \
             "cd-vpn-${{ matrix.region }}/*" "${args[@]}"
+      - name: Check the stack now uses the published AMI
+        if: ${{ env.ACTION == 'deploy' }}
+        run: bash scripts/ami-drift.sh --fail-on-drift "${{ matrix.region }}"
 
   lambda:
     name: Lambda/API stack
-    needs: vm
-    # Still runs after a VM failure so the diff is visible; deploy stops on failure.
-    if: ${{ !cancelled() && (needs.vm.result == 'success' || inputs.action == 'diff') }}
+    needs: [detect, approve, vm]
+    # Still runs after a VM failure so a diff is visible; a deploy stops on failure.
+    if: ${{ !cancelled() && needs.detect.outputs.deploy == 'true' && (needs.approve.result == 'success' || needs.approve.result == 'skipped') && (needs.vm.result == 'success' || inputs.action == 'diff') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
