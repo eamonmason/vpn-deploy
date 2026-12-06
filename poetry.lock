@@ -995,10 +995,7 @@ files = [
 [package.dependencies]
 astroid = ">=4.3.4,<=4.4"
 colorama = {version = ">=0.4.5", markers = "sys_platform == \"win32\""}
-dill = [
-    {version = ">=0.3.6", markers = "python_version == \"3.11\""},
-    {version = ">=0.3.7", markers = "python_version >= \"3.12\""},
-]
+dill = {version = ">=0.3.7", markers = "python_version >= \"3.12\""}
 isort = ">=5,!=5.13,<10"
 mccabe = ">=0.6,<0.8"
 platformdirs = ">=2.2"
@@ -1412,5 +1409,5 @@ test = ["pytest", "pytest-cov"]
 
 [metadata]
 lock-version = "2.1"
-python-versions = "^3.11"
-content-hash = "7e0c8e134cb0048831ad262cfdbc09a30ae204d1b90b735939783a9773c70b5d"
+python-versions = "^3.14"
+content-hash = "4c30764a2c60de0e129b7fe1d1055c6f51e278eb407ce006ec6d78f1643db295"

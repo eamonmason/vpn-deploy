@@ -73,12 +73,12 @@ export class VPNLambdaDeployStack extends cdk.Stack {
         code: lambda.Code.fromAsset('.', {
           exclude: ['*.pyc'],
           bundling: {
-            image: lambda.Runtime.PYTHON_3_11.bundlingImage,
+            image: lambda.Runtime.PYTHON_3_14.bundlingImage,
             user: "root",
             command: [
               'bash', '-c',
               'cd /asset-input && pip install poetry && poetry self add poetry-plugin-export && poetry export -f requirements.txt --without-hashes > layer_requirements.txt && \
-              mkdir -p /asset-output/python/lib/python3.11/site-packages/ && pip install -r layer_requirements.txt --no-cache-dir --no-deps -t /asset-output/python/lib/python3.11/site-packages/ . && rm -r /asset-output/python/lib/python3.11/site-packages/vpn_toggle*'
+              mkdir -p /asset-output/python/lib/python3.14/site-packages/ && pip install -r layer_requirements.txt --no-cache-dir --no-deps -t /asset-output/python/lib/python3.14/site-packages/ . && rm -r /asset-output/python/lib/python3.14/site-packages/vpn_toggle*'
             ]
           }
         })
@@ -87,7 +87,7 @@ export class VPNLambdaDeployStack extends cdk.Stack {
       const VPNToggleFunction = new lambda.Function(this, 'VPNToggleFunction', {
         code: new lambda.AssetCode('src'),
         handler: 'vpn_toggle.vpn_toggle.handler',
-        runtime: lambda.Runtime.PYTHON_3_11,
+        runtime: lambda.Runtime.PYTHON_3_14,
         environment: {
           A_RECORD_NAME: a_record_name,
           DOMAIN_NAME: domain_name
@@ -153,7 +153,7 @@ export class VPNLambdaDeployStack extends cdk.Stack {
       const idleShutdownFunction = new lambda.Function(this, 'VPNIdleShutdownFunction', {
         code: new lambda.AssetCode('src'),
         handler: 'vpn_toggle.idle_shutdown.handler',
-        runtime: lambda.Runtime.PYTHON_3_11,
+        runtime: lambda.Runtime.PYTHON_3_14,
         environment: {
           NOTIFICATION_TOPIC_ARN: notificationTopic.topicArn,
           MAX_RUNTIME_MINUTES: '120',

@@ -322,7 +322,7 @@ Provides HTTP API endpoint for starting VPN instances:
 **Required:**
 
 - Node.js 20.x or later
-- Python 3.11
+- Python 3.14 (matches the Lambda runtime)
 - Docker (Rancher Desktop or Docker Desktop)
 - AWS CDK CLI (`npm install -g aws-cdk`)
 - AWS CLI configured with appropriate credentials
