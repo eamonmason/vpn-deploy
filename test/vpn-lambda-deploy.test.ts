@@ -176,3 +176,9 @@ test('Python Lambdas use the Python 3.14 runtime', () => {
     template.hasResourceProperties('AWS::Lambda::Function', { Handler: handler, Runtime: 'python3.14' });
   }
 });
+
+test('VPN Starter Proxy Lambda uses the Node.js 24 runtime', () => {
+  const template = Template.fromStack(makeStack());
+
+  template.hasResourceProperties('AWS::Lambda::Function', { Handler: 'index.handler', Runtime: 'nodejs24.x' });
+});
