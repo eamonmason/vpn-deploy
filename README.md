@@ -341,6 +341,22 @@ Provides HTTP API endpoint for starting VPN instances:
 - CloudWatch (read-only, for idle-traffic metrics)
 - EventBridge (for the scheduled auto-stop check)
 
+### Deploying with GitHub Actions (replaces the CodePipeline)
+
+`.github/workflows/deploy.yml` deploys the same stacks the pipeline did
+(`cd-vpn-<region>-VPNVMDeployStack` x7 and `cd-lambda-VPNLambdaDeployStack`),
+using `bin/deploy-cdk.ts`. It authenticates to AWS with GitHub OIDC; the role
+is `iam/github-oidc-role.yaml`:
+
+```bash
+aws cloudformation deploy --stack-name vpn-deploy-github-oidc \
+  --template-file iam/github-oidc-role.yaml --capabilities CAPABILITY_NAMED_IAM \
+  --region eu-west-1
+```
+
+Set the stack's `RoleArn` output as the `AWS_ROLE_ARN` repository variable.
+Run the workflow manually with `action=diff` first.
+
 ### Deployment
 
 #### Initial Setup
