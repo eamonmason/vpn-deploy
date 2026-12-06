@@ -1,0 +1,87 @@
+name: Deploy
+
+# Replaces the CodePipeline. Manual only for now: run it with action=diff first,
+# and only enable the automatic triggers once a diff shows no replacements.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: diff (show changes only) or deploy
+        type: choice
+        options: [diff, deploy]
+        default: diff
+
+# id-token: write lets the job mint a GitHub OIDC token for AWS.
+permissions:
+  id-token: write
+  contents: read
+
+# One deploy at a time; never cancel one half way through a CloudFormation update.
+concurrency:
+  group: vpn-deploy
+  cancel-in-progress: false
+
+env:
+  ACTION: ${{ inputs.action || 'deploy' }}
+
+jobs:
+  vm:
+    name: VM stack (${{ matrix.region }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        region: [eu-west-1, us-east-1, eu-west-2, eu-north-1, ap-southeast-2, ca-central-1, eu-west-3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ matrix.region }}
+      - name: cdk ${{ env.ACTION }}
+        env:
+          VPN_SKIP_LAMBDA: '1'
+        run: |
+          args=()
+          [ "$ACTION" = deploy ] && args+=(--require-approval never --progress events)
+          npx cdk "$ACTION" --app "npx ts-node --prefer-ts-exts bin/deploy-cdk.ts" \
+            "cd-vpn-${{ matrix.region }}/*" "${args[@]}"
+
+  lambda:
+    name: Lambda/API stack
+    needs: vm
+    # Still runs after a VM failure so the diff is visible; deploy stops on failure.
+    if: ${{ !cancelled() && (needs.vm.result == 'success' || inputs.action == 'diff') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      # eu-west-1 must stay the default region here: the stack uses it in a
+      # construct id, so another region would create a differently-named topic.
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: eu-west-1
+      - name: Read record and zone name
+        run: |
+          {
+            echo "RECORD_NAME=$(aws ssm get-parameter --name /vpn-wireguard/RECORD_NAME --query Parameter.Value --output text)"
+            echo "ZONE_NAME=$(aws ssm get-parameter --name /vpn-wireguard/ZONE_NAME --query Parameter.Value --output text)"
+          } >> "$GITHUB_ENV"
+      # The layer is built in a Docker container (ubuntu-latest has Docker).
+      - name: cdk ${{ env.ACTION }}
+        run: |
+          args=()
+          [ "$ACTION" = deploy ] && args+=(--require-approval never --progress events)
+          npx cdk "$ACTION" --app "npx ts-node --prefer-ts-exts bin/deploy-cdk.ts" \
+            "cd-lambda/*" "${args[@]}"

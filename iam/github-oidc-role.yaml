@@ -1,0 +1,68 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  IAM role assumed by the vpn-deploy deploy workflow via GitHub OIDC, replacing
+  the CodePipeline/CodeBuild role (which had Action "*" on Resource "*"). It
+  can only assume the CDK bootstrap roles, which do the actual deployment.
+  Reuses the account's existing token.actions.githubusercontent.com OIDC
+  provider; this stack does not create it.
+
+Parameters:
+  GitHubRepo:
+    Type: String
+    Default: eamonmason/vpn-deploy
+  GitHubBranch:
+    Type: String
+    Default: main
+    Description: Only workflow runs on this branch can assume the role.
+  CdkQualifier:
+    Type: String
+    Default: hnb659fds
+    Description: CDK bootstrap qualifier (the default unless you bootstrapped with --qualifier).
+
+Resources:
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: vpn-deploy-github
+      Description: Assumed by the vpn-deploy deploy workflow via GitHub OIDC.
+      MaxSessionDuration: 7200
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:ref:refs/heads/${GitHubBranch}
+      Policies:
+        - PolicyName: cdk-deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # The CDK CLI deploys by assuming the bootstrap roles in each region.
+              - Sid: AssumeCdkBootstrapRoles
+                Effect: Allow
+                Action: sts:AssumeRole
+                Resource:
+                  - !Sub arn:aws:iam::${AWS::AccountId}:role/cdk-${CdkQualifier}-deploy-role-${AWS::AccountId}-*
+                  - !Sub arn:aws:iam::${AWS::AccountId}:role/cdk-${CdkQualifier}-file-publishing-role-${AWS::AccountId}-*
+                  - !Sub arn:aws:iam::${AWS::AccountId}:role/cdk-${CdkQualifier}-image-publishing-role-${AWS::AccountId}-*
+                  - !Sub arn:aws:iam::${AWS::AccountId}:role/cdk-${CdkQualifier}-lookup-role-${AWS::AccountId}-*
+              # The workflow reads these to give the Lambda stack its record and zone
+              # (the pipeline's CodeBuild step used to), and the CLI checks the
+              # bootstrap version.
+              - Sid: ReadDeployInputs
+                Effect: Allow
+                Action: ssm:GetParameter
+                Resource:
+                  - !Sub arn:aws:ssm:eu-west-1:${AWS::AccountId}:parameter/vpn-wireguard/RECORD_NAME
+                  - !Sub arn:aws:ssm:eu-west-1:${AWS::AccountId}:parameter/vpn-wireguard/ZONE_NAME
+                  - !Sub arn:aws:ssm:*:${AWS::AccountId}:parameter/cdk-bootstrap/${CdkQualifier}/version
+
+Outputs:
+  RoleArn:
+    Description: Set as the AWS_ROLE_ARN repository variable in GitHub.
+    Value: !GetAtt DeployRole.Arn
