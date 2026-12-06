@@ -43,18 +43,18 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           python-version: '3.14'
+          enable-cache: true
+
+      # Installs exactly what uv.lock pins (runtime + dev group); fails if the lock is stale.
+      - name: Install
+        run: uv sync --locked
 
       - name: Lint
-        run: uvx ruff check src/vpn_toggle tests
+        run: uv run --locked ruff check src/vpn_toggle tests
 
-      # Bypasses Poetry/poetry.lock entirely (mirrors the Lambda layer's runtime deps)
-      # and mocks all AWS calls via moto - no real credentials or network access needed.
+      # AWS is mocked with moto, so no credentials or network access are needed.
       - name: Unit tests
-        run: |
-          uv run --no-project --python 3.14 \
-            --with boto3 --with pydantic --with urllib3 --with pytest \
-            --with 'moto[ec2,autoscaling,cloudwatch,sns,sqs,route53]' \
-            pytest tests/ -v
+        run: uv run --locked pytest tests/ -v
 
   scripts:
     name: Lint & test (shell scripts, workflows)

@@ -321,7 +321,7 @@ Provides HTTP API endpoint for starting VPN instances:
 
 **Required:**
 
-- Node.js 20.x or later
+- Node.js 24.x (matches the Lambda runtime and CI)
 - Python 3.14 (matches the Lambda runtime)
 - Docker (Rancher Desktop or Docker Desktop)
 - AWS CDK CLI (`npm install -g aws-cdk`)
@@ -504,6 +504,19 @@ After successful deployment, note the following outputs:
 - **VPNStarterProxyApiKeySecretArn**: ARN of the Secrets Manager secret
 
 ### Development
+
+#### Python (Lambda code)
+
+Dependencies are managed with [uv](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`):
+
+```bash
+uv sync                      # create .venv with runtime and dev dependencies
+uv run pytest tests/         # tests (AWS is mocked with moto)
+uv run ruff check src/vpn_toggle tests
+uv lock --upgrade            # refresh uv.lock, then commit it
+```
+
+The Lambda layer is built from `uv.lock` (runtime dependencies only) during `cdk deploy`.
 
 #### Project Structure
 

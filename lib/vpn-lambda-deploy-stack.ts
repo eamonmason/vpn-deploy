@@ -77,8 +77,13 @@ export class VPNLambdaDeployStack extends cdk.Stack {
             user: "root",
             command: [
               'bash', '-c',
-              'cd /asset-input && pip install poetry && poetry self add poetry-plugin-export && poetry export -f requirements.txt --without-hashes > layer_requirements.txt && \
-              mkdir -p /asset-output/python/lib/python3.14/site-packages/ && pip install -r layer_requirements.txt --no-cache-dir --no-deps -t /asset-output/python/lib/python3.14/site-packages/ . && rm -r /asset-output/python/lib/python3.14/site-packages/vpn_toggle*'
+              // Runtime dependencies only, exactly as locked in uv.lock. The project itself is
+              // not installed: the function code ships separately from src/. Written to /tmp so
+              // the build never writes into the (host-mounted) source tree.
+              'pip install --no-cache-dir uv && cd /asset-input && ' +
+              'uv export --frozen --no-dev --no-emit-project --no-hashes -o /tmp/requirements.txt && ' +
+              'uv pip install --no-cache --no-deps --python python3 ' +
+              '--target /asset-output/python/lib/python3.14/site-packages -r /tmp/requirements.txt'
             ]
           }
         })
@@ -212,7 +217,7 @@ export class VPNLambdaDeployStack extends cdk.Stack {
       const starterProxyFunction = new lambda.Function(this, 'VPNStarterProxyFunction', {
         code: lambda.Code.fromAsset('src/vpn_starter_proxy', {
           bundling: {
-            image: lambda.Runtime.NODEJS_22_X.bundlingImage,
+            image: lambda.Runtime.NODEJS_24_X.bundlingImage,
             user: 'root',
             command: [
               'bash', '-c',
@@ -225,7 +230,7 @@ export class VPNLambdaDeployStack extends cdk.Stack {
           },
         }),
         handler: 'index.handler',
-        runtime: lambda.Runtime.NODEJS_22_X,
+        runtime: lambda.Runtime.NODEJS_24_X,
         environment: {
           TOPIC_ARN: receive_topic.topicArn,
           API_KEY_PARAM_NAME: apiKeyParamName,
