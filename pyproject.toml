@@ -6,7 +6,7 @@ authors = ["Eamon Mason <eamon.mason@gmail.com>"]
 readme = "README.md"
 
 [tool.poetry.dependencies]
-python = "^3.11"
+python = "^3.14"
 boto3 = "^1.28.49"
 pydantic = "^2.10.6"
 urllib3 = "^2.7.0"
@@ -28,7 +28,7 @@ max-line-length = 120
 
 [tool.ruff]
 line-length = 120
-target-version = "py311"
+target-version = "py314"
 
 [tool.ruff.lint]
 # pycodestyle, pyflakes, isort, pep8-naming, pyupgrade, bugbear.

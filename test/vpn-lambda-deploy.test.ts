@@ -168,3 +168,11 @@ test('VPN Idle Shutdown Lambda has its own log group', () => {
     },
   });
 });
+
+test('Python Lambdas use the Python 3.14 runtime', () => {
+  const template = Template.fromStack(makeStack());
+
+  for (const handler of ['vpn_toggle.vpn_toggle.handler', 'vpn_toggle.idle_shutdown.handler']) {
+    template.hasResourceProperties('AWS::Lambda::Function', { Handler: handler, Runtime: 'python3.14' });
+  }
+});
