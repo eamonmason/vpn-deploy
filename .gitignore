@@ -10,3 +10,4 @@ cdk.out
 __pycache__
 .venv
 .claude/settings.local.json
+.claude/worktrees/
