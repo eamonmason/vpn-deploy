@@ -1,14 +1,20 @@
 version: 2
-updates:
-  - package-ecosystem: "npm"
-    directory: "/"
+
+# One weekly PR per repo covering every ecosystem and directory below.
+# Generated from eamonmason/.github (dependabot-multi/convert.py) - edit
+# `ignore` rules here, they are preserved on re-sync.
+multi-ecosystem-groups:
+  all-dependencies:
     schedule:
       interval: "weekly"
       day: "monday"
-    groups:
-      npm-dependencies:
-        patterns: ["*"]
-    open-pull-requests-limit: 10
+    labels: ["dependencies"]
+
+updates:
+  - package-ecosystem: "npm"
+    patterns: ["*"]
+    multi-ecosystem-group: "all-dependencies"
+    directory: "/"
     ignore:
       # TypeScript 7 is the native port and drops the JS compiler API that
       # ts-jest needs; ts-jest 29.x still declares `typescript: >=4.3 <7`.
@@ -18,28 +24,16 @@ updates:
         versions: [">=7.0.0"]
 
   - package-ecosystem: "npm"
+    patterns: ["*"]
+    multi-ecosystem-group: "all-dependencies"
     directory: "/src/vpn_starter_proxy"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    groups:
-      proxy-npm-dependencies:
-        patterns: ["*"]
-    open-pull-requests-limit: 10
 
   - package-ecosystem: "uv"
+    patterns: ["*"]
+    multi-ecosystem-group: "all-dependencies"
     directory: "/"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 10
 
   - package-ecosystem: "github-actions"
+    patterns: ["*"]
+    multi-ecosystem-group: "all-dependencies"
     directory: "/"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    groups:
-      github-actions:
-        patterns: ["*"]
-    open-pull-requests-limit: 10
