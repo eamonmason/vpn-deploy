@@ -14,7 +14,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "flake8>=6.1,<8.0",
-    "prospector>=0.12.2,<1.21.0",
+    "prospector>=0.12.2,<1.22.0",
     "pydocstyle>=6.3.0,<7",
     "pylint>=3.0.2,<5.0.0",
     "pytest>=9.1.1,<10",
