@@ -77,6 +77,10 @@ export class VPNVMDeployStack extends cdk.Stack {
       ec2.Port.udp(51413),
       'BitTorrent uTP/DHT inbound, DNAT-forwarded over wg0 to the torrent peer');
 
+    // UDP 41443 (AmneziaWG) is not listed here: the VPN Toggle Lambda opens every port in
+    // WORLD_OPEN_PORTS (src/vpn_toggle/aws_helpers.py) each time it starts a region. Adding
+    // a rule here that the Lambda has already created would fail the deployment.
+
     const stack = cdk.Stack.of(this);
     const stack_id = stack.stackId.substring(stack.stackId.lastIndexOf('/') + 1);
     const vpnVMKeyPair = new ec2.CfnKeyPair(this, 'VPNVMKeyPair', {
@@ -95,6 +99,7 @@ export class VPNVMDeployStack extends cdk.Stack {
       '/vpn-wireguard/SERVER_PRIVATE_KEY',
       '/vpn-wireguard/CLIENT_PEERS',
       '/vpn-wireguard/MTU',
+      '/vpn-wireguard/AWG_SERVER_CONFIG',
     ];
 
     const vpnInstanceRole = new iam.Role(this, 'VPNInstanceRole', {
@@ -118,7 +123,10 @@ export class VPNVMDeployStack extends cdk.Stack {
     userData.addCommands(
       '# UserData version 2.0.0', // Increment version to force changes
       `SSM_REGION=${central_region} /opt/wireguard/render-wg0.sh`,
-      'systemctl enable --now wg-quick@wg0'
+      'systemctl enable --now wg-quick@wg0',
+      // AmneziaWG is optional and starts last, so a problem with it cannot stop WireGuard.
+      // Images built before it was added do not have the script.
+      `if [ -x /opt/wireguard/awg0.sh ]; then SSM_REGION=${central_region} /opt/wireguard/awg0.sh start || echo "AmneziaWG did not start" >&2; fi`
     );
 
     const vpnASG = new autoscaling.AutoScalingGroup(this, 'VPNASG', {

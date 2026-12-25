@@ -30,7 +30,8 @@ test('VPN Stack uses SSM Parameter Store instead of Secrets Manager', () => {
           Resource: [
             'arn:aws:ssm:eu-west-1:123456789012:parameter/vpn-wireguard/SERVER_PRIVATE_KEY',
             'arn:aws:ssm:eu-west-1:123456789012:parameter/vpn-wireguard/CLIENT_PEERS',
-            'arn:aws:ssm:eu-west-1:123456789012:parameter/vpn-wireguard/MTU'
+            'arn:aws:ssm:eu-west-1:123456789012:parameter/vpn-wireguard/MTU',
+            'arn:aws:ssm:eu-west-1:123456789012:parameter/vpn-wireguard/AWG_SERVER_CONFIG'
           ]
         }
       ]
@@ -77,6 +78,22 @@ test('VPN Stack opens TCP and UDP 51413 for the DNAT-forwarded torrent peer', ()
       Match.objectLike({ IpProtocol: 'udp', FromPort: 51413, ToPort: 51413, CidrIp: '0.0.0.0/0' }),
     ]),
   }));
+});
+
+test('AmneziaWG starts after WireGuard, and only on images that include it', () => {
+  process.env.CDK_DEFAULT_ACCOUNT = '123456789012';
+  const app = new cdk.App({
+    context: {
+      "@aws-cdk/aws-autoscaling:generateLaunchTemplateInsteadOfLaunchConfig": true
+    }
+  });
+  const template = Template.fromStack(new VPNVMDeployStack(app, 'MyTestStack'));
+
+  const text = JSON.stringify(template.toJSON());
+  const wireguard = text.indexOf('systemctl enable --now wg-quick@wg0');
+  const amneziawg = text.indexOf('if [ -x /opt/wireguard/awg0.sh ]');
+  expect(wireguard).toBeGreaterThan(-1);
+  expect(amneziawg).toBeGreaterThan(wireguard);
 });
 
 // Original test kept for backwards compatibility

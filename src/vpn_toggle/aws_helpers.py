@@ -18,7 +18,8 @@ APPLICATION_NAME_VALUE = "wireguard-vpn"
 # 51820: WireGuard handshake (cryptographically secured).
 # 51413: BitTorrent tcp+udp, DNAT-forwarded over wg0 to the torrent peer (see the
 # vpn-image repo's wg0.conf.template PostUp).
-WORLD_OPEN_PORTS = {("udp", 51820), ("tcp", 51413), ("udp", 51413)}
+# 41443: AmneziaWG, for networks that block WireGuard (cryptographically secured).
+WORLD_OPEN_PORTS = {("udp", 51820), ("tcp", 51413), ("udp", 51413), ("udp", 41443)}
 SSH_PORT = ("tcp", 22)
 
 if len(logging.getLogger().handlers) > 0:

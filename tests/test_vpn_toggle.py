@@ -199,6 +199,7 @@ def _expected_ingress(client_cidr):
         ("udp", 51820): ["0.0.0.0/0"],
         ("tcp", 51413): ["0.0.0.0/0"],
         ("udp", 51413): ["0.0.0.0/0"],
+        ("udp", 41443): ["0.0.0.0/0"],
         ("tcp", 22): [client_cidr],
     }
 
@@ -235,11 +236,12 @@ def test_update_security_group_leaves_rules_alone_on_malformed_ip(
 ):
     make_wireguard_asg()
     asg = aws_helpers.get_asg("eu-west-1")
+    before = _ingress()[1]
 
     with pytest.raises(ValueError):
         aws_helpers.update_security_group(asg, "not-an-ip", "eu-west-1")
 
-    assert _ingress()[1] == _expected_ingress("1.2.3.4/32")
+    assert _ingress()[1] == before
 
 
 def test_get_instance_from_asg_skips_terminating_instance(monkeypatch):
