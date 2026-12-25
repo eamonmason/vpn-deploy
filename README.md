@@ -622,6 +622,13 @@ that's ever unclear.
 - Verify SNS topic permissions
 - Ensure VPN instances exist in the specified region
 
+**VPN starts but no data passes:**
+
+- Turn the WireGuard tunnel off and on. The client looks up the server name only when
+  the tunnel is turned on, so a tunnel turned on too early keeps using the old address.
+- Check that the region's security group allows UDP 51820 from `0.0.0.0/0`. Starting
+  the VPN again restores the rule if it is missing.
+
 **Deployment fails:**
 
 - Ensure Docker is running (required for Lambda bundling)
