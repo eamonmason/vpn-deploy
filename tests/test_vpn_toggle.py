@@ -177,3 +177,92 @@ def test_handler_raises_on_event_missing_region_or_ip(monkeypatch):
 
     with pytest.raises(ValueError):
         vpn_toggle.handler({"something": "else"})
+
+
+def _ingress(region="eu-west-1"):
+    """@return: (group id, {(protocol, port): sorted IPv4 and IPv6 CIDRs})"""
+    ec2 = boto3.client("ec2", region_name=region)
+    instance = aws_helpers.get_instance_from_asg(aws_helpers.get_asg(region), region)
+    group_id = instance.SecurityGroups[0]["GroupId"]
+    group = ec2.describe_security_groups(GroupIds=[group_id])["SecurityGroups"][0]
+    return group_id, {
+        (p["IpProtocol"], p["FromPort"]): sorted(
+            [r["CidrIp"] for r in p.get("IpRanges", [])]
+            + [r["CidrIpv6"] for r in p.get("Ipv6Ranges", [])]
+        )
+        for p in group["IpPermissions"]
+    }
+
+
+def _expected_ingress(client_cidr):
+    return {
+        ("udp", 51820): ["0.0.0.0/0"],
+        ("tcp", 51413): ["0.0.0.0/0"],
+        ("udp", 51413): ["0.0.0.0/0"],
+        ("tcp", 22): [client_cidr],
+    }
+
+
+def test_update_security_group_accepts_ipv6_then_ipv4_client(aws, make_wireguard_asg):
+    make_wireguard_asg()
+    asg = aws_helpers.get_asg("eu-west-1")
+
+    aws_helpers.update_security_group(asg, "2001:db8::1", "eu-west-1")
+    assert _ingress()[1] == _expected_ingress("2001:db8::1/128")
+
+    aws_helpers.update_security_group(asg, "9.9.9.9", "eu-west-1")
+    assert _ingress()[1] == _expected_ingress("9.9.9.9/32")
+
+
+def test_update_security_group_repairs_a_group_with_no_rules(aws, make_wireguard_asg):
+    make_wireguard_asg()
+    asg = aws_helpers.get_asg("eu-west-1")
+    ec2 = boto3.client("ec2", region_name="eu-west-1")
+    group_id, _ = _ingress()
+    group = ec2.describe_security_groups(GroupIds=[group_id])["SecurityGroups"][0]
+    ec2.revoke_security_group_ingress(
+        GroupId=group_id, IpPermissions=group["IpPermissions"]
+    )
+    assert _ingress()[1] == {}
+
+    aws_helpers.update_security_group(asg, "9.9.9.9", "eu-west-1")
+
+    assert _ingress()[1] == _expected_ingress("9.9.9.9/32")
+
+
+def test_update_security_group_leaves_rules_alone_on_malformed_ip(
+    aws, make_wireguard_asg
+):
+    make_wireguard_asg()
+    asg = aws_helpers.get_asg("eu-west-1")
+
+    with pytest.raises(ValueError):
+        aws_helpers.update_security_group(asg, "not-an-ip", "eu-west-1")
+
+    assert _ingress()[1] == _expected_ingress("1.2.3.4/32")
+
+
+def test_get_instance_from_asg_skips_terminating_instance(monkeypatch):
+    client = MagicMock()
+    client.describe_auto_scaling_instances.return_value = {
+        "AutoScalingInstances": [
+            {
+                "AutoScalingGroupName": "wg",
+                "InstanceId": "i-old",
+                "LifecycleState": "Terminating",
+            },
+            {
+                "AutoScalingGroupName": "wg",
+                "InstanceId": "i-new",
+                "LifecycleState": "Pending",
+            },
+        ]
+    }
+    client.describe_instances.side_effect = ValueError("stop after lookup")
+    monkeypatch.setattr(aws_helpers.boto3, "client", lambda *a, **k: client)
+    asg = aws_helpers.AutoScalingGroup(AutoScalingGroupName="wg", DesiredCapacity=1)
+
+    with pytest.raises(ValueError):
+        aws_helpers.get_instance_from_asg(asg, "eu-west-2")
+
+    client.describe_instances.assert_called_once_with(InstanceIds=["i-new"])
