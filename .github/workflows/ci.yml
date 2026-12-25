@@ -69,4 +69,6 @@ jobs:
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
 
       - name: Script tests (stand-in aws, no credentials)
-        run: bash test/scripts.test.sh
+        run: |
+          bash test/scripts.test.sh
+          bash test/amneziawg-devices.test.sh

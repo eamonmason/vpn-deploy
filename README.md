@@ -8,6 +8,7 @@ This project deploys a WireGuard VPN infrastructure using AWS CDK, with automate
   - [Using the VPN Starter API](#using-the-vpn-starter-api)
   - [iOS Shortcuts Integration](#ios-shortcuts-integration)
   - [WireGuard Client Configuration](#wireguard-client-configuration)
+  - [Using the VPN on networks that block WireGuard](#using-the-vpn-on-networks-that-block-wireguard)
   - [Getting Your API Key](#getting-your-api-key)
 - [Infrastructure Guide](#infrastructure-guide)
   - [Architecture Overview](#architecture-overview)
@@ -204,6 +205,38 @@ PersistentKeepalive = 25
   `1.1.1.1`) keeps DNS queries inside AWS's network instead of round
   -tripping out to the public internet and back, which is more resilient
   to internet-path jitter/bufferbloat.
+
+### Using the VPN on networks that block WireGuard
+
+Some networks and countries block WireGuard on every port. The sign is a tunnel that
+sends data but never shows a "Latest handshake", while other devices connect. AmneziaWG
+is WireGuard with its traffic disguised. It runs beside WireGuard on every server, on UDP
+41443 with its own keys, so WireGuard devices are not affected.
+
+You start the VPN in the usual way. Each device needs the
+**AmneziaWG** app (not AmneziaVPN) and one profile, which works in every region.
+
+To add a device:
+
+1. Open [CloudShell](https://eu-west-1.console.aws.amazon.com/cloudshell/home?region=eu-west-1).
+2. Run:
+
+   ```bash
+   curl -fsSLO https://raw.githubusercontent.com/eamonmason/vpn-deploy/main/scripts/amneziawg-devices.sh
+   bash amneziawg-devices.sh add ipad
+   ```
+
+3. Scan the QR code with the AmneziaWG app. The code contains a private key and is shown
+   once, so do not share it.
+4. Turn the VPN off with region `none`, wait two minutes, then start a region. Servers
+   read the list of devices when they start.
+
+Use `list` to see the devices and `remove NAME` to remove one. If you lose a profile,
+remove the device and add it again.
+
+Check that using a VPN is allowed where you are. A network can also learn to block
+AmneziaWG. To change the disguise, delete the `/vpn-wireguard/AWG_SERVER_CONFIG`
+parameter in `eu-west-1` and add every device again.
 
 ### Getting Your API Key
 
@@ -628,6 +661,9 @@ that's ever unclear.
   the tunnel is turned on, so a tunnel turned on too early keeps using the old address.
 - Check that the region's security group allows UDP 51820 from `0.0.0.0/0`. Starting
   the VPN again restores the rule if it is missing.
+- If there is never a handshake but other devices connect, the network may block
+  WireGuard. See
+  [Using the VPN on networks that block WireGuard](#using-the-vpn-on-networks-that-block-wireguard).
 
 **Deployment fails:**
 
