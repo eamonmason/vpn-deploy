@@ -179,7 +179,9 @@ status() {
 [ "$(id -u)" -eq 0 ] || { echo "Run this with sudo." >&2; exit 1; }
 case "${1:-}" in
   start) start ;;
-  qr) qrencode -t ansiutf8 <"$DIR/client.conf" ;;
+  qr) # Drop spaces and use a thin border so the code fits on a small screen
+    clear 2>/dev/null || true
+    sed 's/ = /=/' "$DIR/client.conf" | qrencode -t ansiutf8 -l L -m 1 ;;
   config) cat "$DIR/client.conf" ;;
   status) status ;;
   stop) down; rm -f "$DIR/server.conf" "$DIR/client.conf"; echo "Test tunnel removed." ;;
