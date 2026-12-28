@@ -13,7 +13,7 @@
   "devDependencies": {
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.12",
-    "aws-cdk": "^2.1151.0",
+    "aws-cdk": "^2.1152.0",
     "jest": "^30.5.2",
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
@@ -22,7 +22,7 @@
   "dependencies": {
     "aws-cdk-lib": "^2.279.0",
     "constructs": "^10.8.1",
-    "fast-xml-parser": "^5.12.1",
+    "fast-xml-parser": "^5.12.2",
     "source-map-support": "^0.5.21"
   },
   "overrides": {
